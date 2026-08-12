@@ -1,0 +1,589 @@
+\documentclass{article}
+
+\usepackage{iclr2027_conference,times}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array,booktabs,microtype,url,xcolor}
+\usepackage{tikz}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb R}
+\newcommand{\Q}{\mathbb Q}
+\newcommand{\N}{\mathbb N}
+\newcommand{\cZ}{\mathcal Z}
+\newcommand{\cF}{\mathcal F}
+\newcommand{\cI}{\mathcal I}
+\newcommand{\relu}{\operatorname{ReLU}}
+\newcommand{\Lip}{\operatorname{Lip}}
+\newcommand{\conv}{\operatorname{conv}}
+\newcommand{\poly}{\operatorname{poly}}
+
+\title{Convex Networks Remain Hard to Certify:\\Dimension--Accuracy Barriers for Lipschitz Constants}
+\author{\textbf{Pahan Dewasurendra} \\ Johns Hopkins University}
+
+\hypersetup{pdftitle={Convex Networks Remain Hard to Certify: Dimension--Accuracy Barriers for Lipschitz Constants},pdfauthor={Pahan Dewasurendra},pdfkeywords={input-convex networks, Lipschitz constant, NP-completeness, parameterized complexity, W[1]-hardness, exponential time hypothesis, neural network verification},pdfsubject={preprint}}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Input-convex neural networks permit globally tractable minimization over their inputs, so one might expect their global regularity to be tractable in low input dimension. We prove exact and accuracy-sensitive barriers to this expectation. Given a bias-free one-hidden-layer ReLU network
+\[
+f(x)=\sum_{r=1}^n \relu(a_r^\top x)
+\]
+with unit positive output weights, deciding whether its global Euclidean Lipschitz constant is at least a rational threshold is NP-complete and W[1]-hard when parameterized by the input dimension \(d\). The same holds on the unit ball and with integral first-layer weights having at most nine nonzeros. More sharply, no deterministic multiplicative approximation scheme runs in \(g(d)\operatorname{poly}(\mathcal B,1/\varepsilon)\) time unless FPT equals W[1]. Under the Exponential Time Hypothesis, no such algorithm runs in \(g(d)(\mathcal B+1/\varepsilon)^{o(d/\log d)}\) time. Thus accuracy cannot have a polynomial dependence separated from dimension.
+
+The exact result resolves the Euclidean case of an open problem posed at COLT 2025 and left open by the ICLR 2026 parameterized hardness theory for general two-layer networks. The approximation barrier is specific to generator-presented zonotopes, complementing known \((1/\varepsilon)^{O(d)}\)-time schemes and an analogous barrier for halfspace-presented polytopes. Our lifted-selector reduction has an inverse-polynomial radial gap, proved through a quantitative theorem for rational cyclic zonogons. Equivalently, the results apply to Euclidean zonotope radius and positive-semidefinite binary quadratic maximization parameterized by rank. Convexity makes minimization easy, but it does not make global sensitivity fixed-parameter tractable or permit a dimension-separated fully polynomial accuracy guarantee.
+\end{abstract}
+
+\section{Introduction}
+
+The global Lipschitz constant measures the worst amplification of an input perturbation. It is used to study robustness, generalization, fairness, and stability of neural networks \citep{virmaux2018lipschitz,jordan2020exact}. Exact computation is difficult for general ReLU networks even with one hidden layer \citep{virmaux2018lipschitz}. This motivates both certified upper bounds and exact exponential-time methods \citep{jordan2020exact}.
+
+Low input dimension offers a natural route around worst-case hardness. A bias-free two-layer ReLU network induces a central hyperplane arrangement in \(\R^d\). Enumerating its cells takes \(n^{O(d)}\poly(\mathcal B)\) time, so exact verification and Lipschitz computation are polynomial-time solvable for every fixed \(d\). Approximation improves this dependence: known schemes obtain \((1/\varepsilon)^{O(d)}\poly(n,\mathcal B)\) time for multiplicative accuracy \(\varepsilon\) \citep{shenmaier2018approx,froese2026parameterized}. Two parameterized questions follow. Can exact computation have running time \(g(d)\mathcal B^{O(1)}\)? Can approximation have running time \(g(d)\poly(\mathcal B,1/\varepsilon)\), separating dimension from a fully polynomial accuracy dependence?
+
+This question is especially compelling for input-convex neural networks (ICNNs) \citep{amos2017input}. Consider the minimal architecture
+\begin{equation}\label{eq:network}
+f_A(x)=\sum_{r=1}^n \relu(a_r^\top x), \qquad a_r\in\Q^d.
+\end{equation}
+All output weights are positive, hence \(f_A\) is convex. It is also the support function of the zonotope
+\begin{equation}\label{eq:zonotope}
+Z(A)=\sum_{r=1}^n [0,a_r]=\left\{\sum_{r=1}^n \lambda_r a_r: \lambda\in[0,1]^n\right\}.
+\end{equation}
+Consequently,
+\begin{equation}\label{eq:equivalence-intro}
+\Lip_2(f_A)=\max_{z\in Z(A)}\|z\|_2
+=\max_{s\in\{0,1\}^n}\|As\|_2.
+\end{equation}
+The last expression is positive-semidefinite binary quadratic maximization with a matrix of rank at most \(d\).
+
+\citet{froese2025open} highlighted the fixed-parameter complexity of these equivalent problems as an open question. The general two-layer network permits negative output weights and corresponds to a difference of two zonotope support functions. Recent work proved W[1]-hardness in that general setting and resolved the companion zonotope-containment question \citep{froese2026parameterized}. It explicitly left norm maximization over a single zonotope, equivalently the positive-output ICNN case, as its most prominent open question. Existing general-network reductions fundamentally use cancellation between positive and negative output weights. They therefore do not apply to Equation~\eqref{eq:network}.
+
+We answer both questions negatively in the Euclidean case.
+
+\begin{theorem}[Main result, informal]\label{thm:informal}
+Exact global \(\ell_2\)-Lipschitz certification for the networks in Equation~\eqref{eq:network} is W[1]-hard with respect to input dimension. Moreover, unless FPT equals W[1], no deterministic \((1+\varepsilon)\)-approximation has running time \(g(d)\poly(\mathcal B,1/\varepsilon)\). Both statements hold on the unit ball, with zero biases, integral first-layer weights of support size at most nine, and every output weight equal to one.
+\end{theorem}
+
+The same theorem settles two equivalent formulations. It proves that the Longest Vector Sum problem is W[1]-hard in the ambient dimension, answering a question of \citet{shenmaier2020complexity}, and gives the first variable-accuracy parameterized barrier for its Euclidean generator representation. It also proves W[1]-hardness and the same approximation barrier for fixed-rank convex binary quadratic maximization. The classical \(O(n^{d-1})\) arrangement algorithms remain polynomial for constant rank \citep{ferrez2005fixed,shenmaier2020complexity}. Quantitatively, both our exact and accuracy-sensitive lower bounds leave only a logarithmic gap in the exponent.
+
+\paragraph{Why the reduction is not immediate.}
+A zonotope is a Minkowski sum. Its generators are independently selected, while a partitioned-subgraph reduction needs an exclusive choice of one host vertex for each pattern vertex and one host edge for each pattern edge. Standard selector gadgets made from simplices are unavailable because a simplex with many vertices is not a two-dimensional zonotope. Further, every additive penalty is squared inside the Euclidean norm, so cancellation can create unintended large points.
+
+Our main technical device is a \emph{lifted selector}. Start with an inscribed centrally symmetric polygon. Its first half of edge vectors generates the polygon as a zonotope. We lift every polygon vertex into extra payload coordinates before taking edge differences. The planar projection is unchanged, but each maximum-radius polygon vertex now carries an arbitrary prescribed payload. Independent selector blocks enforce one candidate per factor, while shared payload blocks compare labels. The new quantitative step proves that every nonvertex endpoint loses at least \(1/[6(m^2+1)^2]\) in normalized squared radius for \(m\) rational-circle candidates. This inverse-polynomial loss replaces the denominator-based exponentially small bound and is what makes the approximation lower bound possible. Reducing from a cubic pattern uses only \(11k+1\) coordinates for a \(k\)-vertex source instance.
+
+\paragraph{Contributions.}
+Our results are:
+\begin{itemize}
+\item W[1]-hardness and NP-completeness of Euclidean norm maximization over zonotopes given by generators, parameterized by ambient dimension.
+\item The same hardness for exact global and unit-ball Euclidean Lipschitz constants of bias-free one-hidden-layer ICNNs with integral first-layer weights, at most nine nonzeros per hidden unit, and unit positive output weights.
+\item The same hardness for maximizing a positive-semidefinite binary quadratic form, parameterized by its rank, even with an integral factor and threshold.
+\item Under the Exponential Time Hypothesis (ETH), a \(g(d)\mathcal B^{o(d/\log d)}\) running-time lower bound in the total input encoding length \(\mathcal B\), nearly matching the XP upper bound in its exponent.
+\item No deterministic \(g(d)\poly(\mathcal B,1/\varepsilon)\)-time multiplicative approximation scheme for these three problems unless FPT equals W[1]. Under ETH, the joint lower bound is \(g(d)(\mathcal B+1/\varepsilon)^{o(d/\log d)}\).
+\item A quantitative lifted-selector lemma that embeds arbitrary labels into a rational zonogon and gives every noncanonical endpoint an inverse-polynomial radial deficit.
+\end{itemize}
+
+The approximation statement is deliberately about variable accuracy. For every fixed \(\varepsilon\), deterministic polyhedral approximation and randomized sampling give FPT algorithms \citep{knauer2015fixed,shenmaier2018approx,froese2026parameterized}. Our result shows that the dependence on \(1/\varepsilon\) cannot be polynomial with an exponent independent of \(d\). \citet{knauer2015fixed} proved the analogous phenomenon for norm maximization over halfspace-presented polytopes. Generator-presented zonotopes require a different reduction because they are compact Minkowski sums and support fast specialized enumeration and sampling. Recent work also gives polynomial-time dimension-dependent approximations for broader containment and longest-vector-sum objectives \citep{eisenbrand2026nearly}.
+
+\section{Preliminaries and equivalent formulations}
+
+For a matrix \(A=(a_1,\ldots,a_n)\in\Q^{d\times n}\), define the zonotope \(Z(A)\) by Equation~\eqref{eq:zonotope}. We study the following decision problem.
+
+\begin{definition}[Euclidean zonotope radius]
+Given \(A\in\Q^{d\times n}\) and \(L\in\Q_{>0}\), decide whether
+\[
+\max_{z\in Z(A)}\|z\|_2\geq L.
+\]
+The parameter is \(d\).
+\end{definition}
+
+The convexity of the squared norm implies that a maximum over \(Z(A)\) is attained at an image of a cube vertex. Therefore
+\begin{equation}\label{eq:binary}
+\max_{z\in Z(A)}\|z\|_2^2
+=\max_{s\in\{0,1\}^n}s^\top A^\top A s.
+\end{equation}
+This is often called fixed-rank convex 0--1 quadratic maximization \citep{ferrez2005fixed}. The rank of \(A^\top A\) is at most \(d\).
+
+The neural-network equivalence is also exact and does not require a generic-position assumption.
+
+\begin{proposition}[Support-function equivalence]\label{prop:support}
+For \(f_A\) in Equation~\eqref{eq:network},
+\[
+f_A(x)=\max_{z\in Z(A)}z^\top x
+\quad\text{and}\quad
+\Lip_2(f_A)=\max_{z\in Z(A)}\|z\|_2.
+\]
+\end{proposition}
+
+\begin{proof}
+For every \(r\), \(\relu(a_r^\top x)=\max_{\lambda_r\in[0,1]}\lambda_r a_r^\top x\). Summing the independently optimized terms gives the support function of \(Z(A)\). If \(R=\max_{z\in Z(A)}\|z\|_2\), then
+\[
+|f_A(x)-f_A(y)|\leq \max_{z\in Z(A)}|z^\top(x-y)|\leq R\|x-y\|_2.
+\]
+Conversely, let \(z_\star\) have norm \(R\) and set \(u=z_\star/R\) when \(R>0\). Positive homogeneity and \(f_A(0)=0\) give \(f_A(u)\geq z_\star^\top u=R\). Hence \(\Lip_2(f_A)\geq R\).
+\end{proof}
+
+The best general exact algorithms enumerate the cells of the central arrangement induced by the generators, or equivalently the vertices of the zonotope. A \(d\)-zonotope with \(n\) generators has at most \(2\sum_{j=0}^{d-1}\binom{n-1}{j}\) vertices, yielding \(n^{O(d)}\) time \citep{ferrez2005fixed}. This places the problem in XP with respect to \(d\). Our result separates this guarantee from FPT under a standard assumption.
+
+\section{A zonotopal selector with arbitrary payloads}
+
+We first isolate the geometric gadget. Define rational unit-circle points
+\begin{equation}\label{eq:circle}
+u(t)=\left(\frac{1-t^2}{1+t^2},\frac{2t}{1+t^2}\right),\qquad t\in\N_{>0}.
+\end{equation}
+They are distinct, lie in a common open semicircle, and occur in circular order as \(t\) increases.
+
+\begin{lemma}[Lifted selector]\label{lem:selector}
+Let \(b_1,\ldots,b_m\in\Q^q\) be arbitrary payloads and let \(M\in\N_{>0}\). Define
+\[
+c_j=(M u(j),b_j)\in\Q^{2+q}.
+\]
+For \(m=1\), set \(g_1=-2c_1\). For \(m\geq2\), set
+\[
+g_j=c_{j+1}-c_j\quad (j<m),
+\qquad g_m=-c_1-c_m.
+\]
+Let \(S=c_1+\sum_{j=1}^m[0,g_j]\), and let \(\pi\) project onto the first two coordinates. Then:
+\begin{enumerate}
+\item \(\|\pi(x)\|_2\leq M\) for every \(x\in S\).
+\item Equality holds if and only if \(x\in\{\pm c_1,\ldots,\pm c_m\}\).
+\end{enumerate}
+Every endpoint sum \(x=c_1+\sum_j\varepsilon_jg_j\) that is not one of these \(2m\) points satisfies
+\begin{equation}\label{eq:selector-gap}
+\|\pi(x)\|_2^2\leq M^2\left(1-\frac{1}{6(m^2+1)^2}\right).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+For \(m=1\), the set \(S=[-c_1,c_1]\) and all claims are immediate. Assume \(m\geq2\). The sequence
+\[
+Mu(1),\ldots,Mu(m),-Mu(1),\ldots,-Mu(m)
+\]
+is the boundary order of a centrally symmetric polygon \(P\) inscribed in the radius-\(M\) circle. The vectors \(\pi(g_1),\ldots,\pi(g_m)\) are one representative from each opposite pair of boundary edges. Hence
+\[
+\pi(S)=Mu(1)+\sum_{j=1}^m[0,\pi(g_j)]=P.
+\]
+Strict convexity of the Euclidean disk gives \(\|y\|_2\leq M\) on \(P\), with equality only at the displayed polygon vertices.
+
+Fix one polygon vertex and choose an exposing direction in the relative interior of its normal cone that is not orthogonal to any \(\pi(g_j)\). Such a direction exists because only finitely many lines must be avoided. Maximizing this linear functional over the generating segments therefore selects a unique endpoint of every segment. The full lifted point above each polygon vertex is consequently unique. Telescoping gives
+\[
+c_1+\sum_{r<j}g_r=c_j,
+\qquad
+c_1+\sum_{r=1}^m g_r-\sum_{r<j}g_r=-c_j.
+\]
+This proves the first two claims. For Equation~\eqref{eq:selector-gap}, consecutive rational-circle angles are at least \((m^2+1)^{-1}\). A support-loss argument using the cyclic order of the generator lines gives normalized squared-radius deficit at least \(2/[\pi^2(m^2+1)^2]>1/[6(m^2+1)^2]\). Appendix~\ref{app:quant-selector} handles segment ties and the one-mismatch case in full.
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.82,>=stealth]
+\begin{scope}[xshift=-3cm]
+\draw[gray!55] (0,0) circle (1.65);
+\coordinate (p1) at (35:1.65);
+\coordinate (p2) at (90:1.65);
+\coordinate (p3) at (145:1.65);
+\coordinate (n1) at (215:1.65);
+\coordinate (n2) at (270:1.65);
+\coordinate (n3) at (325:1.65);
+\draw[thick] (p1)--(p2)--(p3)--(n1)--(n2)--(n3)--cycle;
+\fill (p1) circle (1.7pt) node[right] {$\pi(c_1)$};
+\fill (p2) circle (1.7pt) node[above] {$\pi(c_2)$};
+\fill (p3) circle (1.7pt) node[left] {$\pi(c_3)$};
+\fill (n1) circle (1.7pt) node[left] {$-\pi(c_1)$};
+\fill (n2) circle (1.7pt) node[below] {$-\pi(c_2)$};
+\fill (n3) circle (1.7pt) node[right] {$-\pi(c_3)$};
+\draw[->,very thick,blue] (p1)--node[right] {$\pi(g_1)$}(p2);
+\draw[->,very thick,blue] (p2)--node[left] {$\pi(g_2)$}(p3);
+\draw[->,very thick,blue] (p3)--node[left] {$\pi(g_3)$}(n1);
+\end{scope}
+\node[draw,rounded corners,fill=blue!5,minimum width=4.4cm] at (2.6,1.05) {$c_1=(Mu(1),b_1)$};
+\node[draw,rounded corners,fill=blue!5,minimum width=4.4cm] at (2.6,0) {$c_2=(Mu(2),b_2)$};
+\node[draw,rounded corners,fill=blue!5,minimum width=4.4cm] at (2.6,-1.05) {$c_3=(Mu(3),b_3)$};
+\node[fill=white,inner sep=1pt] at (2.6,0.525) {$g_1=c_2-c_1$};
+\node[fill=white,inner sep=1pt] at (2.6,-0.525) {$g_2=c_3-c_2$};
+\end{tikzpicture}
+\caption{A schematic lifted selector for three candidates. Blue vectors are the first half of the boundary edges and generate the polygon as a translated zonotope. Lifting before taking differences preserves the planar selector and attaches the prescribed payloads.}
+\label{fig:selector}
+\end{figure}
+
+The important feature is that \(q\), the payload dimension, does not affect the selector geometry. The payloads may overlap across gadgets, which lets Euclidean norm compare labels chosen by different factors.
+
+\section{Reduction from Cubic Partitioned Subgraph Isomorphism}
+
+An instance of \textsc{Partitioned Subgraph Isomorphism} consists of a pattern graph \(P=(U,E_P)\), a host graph \(G=(V,E_G)\), and a partition \(V=\mathbin{\dot\bigcup}_{u\in U}V_u\). It asks for a map \(\phi:U\to V\) such that \(\phi(u)\in V_u\) and \(\phi(u)\phi(v)\in E_G\) whenever \(uv\in E_P\). In the cubic restriction, every pattern vertex has degree three. This restriction is W[1]-complete with respect to \(k=|U|\) \citep{eppstein2018parameterized}. Under ETH, it has no \(\rho(k)n^{o(k/\log k)}\)-time algorithm for any computable \(\rho\), where \(n\) is the host-instance size \citep{marx2010treewidth,eppstein2018parameterized}.
+
+Write \(m=|E_P|=3k/2\). We create a \emph{factor} for every pattern vertex and every pattern edge:
+\[
+\cF=U\cup E_P,
+\qquad
+F=|\cF|=k+m=5k/2.
+\]
+The candidates of vertex factor \(u\) are the vertices in \(V_u\). For a pattern edge \(e=uv\), the candidates of edge factor \(e\) are the host edges
+\[
+E_e=\{xy\in E_G:x\in V_u,\ y\in V_v\}.
+\]
+Let \(N=|V|+\sum_{e\in E_P}|E_e|\) be the total number of candidates. Each factor receives a private two-dimensional selector block. If a factor has no candidate, we output a fixed no-instance.
+
+We also create a two-dimensional consistency block for every pattern incidence:
+\[
+\cI=\{(u,e):u\in e\in E_P\},
+\qquad I=|\cI|=2m=3k.
+\]
+Assign every host vertex \(x\) a distinct identity code \(p_x=u(r_x)\), where \(r_x\in[|V|]\). No two identity codes are equal or antipodal.
+
+\subsection{Candidate vectors}
+
+All candidate vectors initially live in
+\[
+\R^{2F+2I}=\left(\bigoplus_{f\in\cF}\R^2_{\mathrm{sel},f}\right)
+\oplus
+\left(\bigoplus_{\iota\in\cI}\R^2_{\mathrm{con},\iota}\right).
+\]
+Order the candidates of each factor arbitrarily. If \(x\in V_u\) is the \(r\)-th candidate of vertex factor \(u\), define \(c_{u,x}\) by placing \(Mu(r)\) in selector block \(u\), placing \(p_x\) in every consistency block \((u,e)\) incident to \(u\), and placing zero elsewhere. If \(xy\in E_e\), where \(e=uv\), is the \(r\)-th candidate of edge factor \(e\), define \(c_{e,xy}\) by placing \(Mu(r)\) in selector block \(e\), placing \(p_x\) in block \((u,e)\), placing \(p_y\) in block \((v,e)\), and placing zero elsewhere.
+
+Apply Lemma~\ref{lem:selector} to the candidate list of every factor. This produces one generator per candidate. Embed these generators into their selector block and the shared consistency blocks. Write \(c_{f,1}\) for the first candidate vector of factor \(f\).
+
+The lemma describes a translated zonotope. We implement each factor translation with a sparse ordinary generator. Add one fresh anchor coordinate and, for every factor \(f\), define
+\begin{equation}\label{eq:anchor}
+a_f=H e_0+c_{f,1}.
+\end{equation}
+The output zonotope is generated by the \(F\) anchors \(a_f\) and all lifted-selector generators. Its ambient dimension is
+\begin{equation}\label{eq:dimension}
+d=1+2F+2I=1+2k+6m=11k+1.
+\end{equation}
+
+If an endpoint sum selects anchor \(a_f\), the translated contribution of factor \(f\) lies in the set from Lemma~\ref{lem:selector}. If it omits \(a_f\), that factor contributes an untranslated selector sum. We next choose \(M\) and \(H\) so every radius maximizer selects every anchor and every factor is canonical.
+
+\subsection{Polynomial scale separation}
+
+Let
+\[
+D_p=2I,
+\qquad
+P=D_pF^2(2N+1)^2.
+\]
+Every payload coordinate of a candidate has absolute value at most one. Every payload coordinate of a selector generator has absolute value at most two. For any endpoint sum, the magnitude of an aggregate payload coordinate is at most \(F+2N\leq F(2N+1)\). Thus its total squared payload norm is at most \(P\).
+
+Let
+\[
+M=6(N^2+1)(P+1),
+\qquad
+H=4FM+P+1.
+\]
+These scales have polynomial magnitude, not merely polynomial encoding length. Every factor contains at most \(N\) candidates, so Equation~\eqref{eq:selector-gap} gives a selector deficit of at least \(M^2/[6(N^2+1)^2]=6(P+1)^2\) whenever one factor is noncanonical.
+
+\begin{lemma}[Canonical maximizers]\label{lem:canonical}
+Every maximum-radius endpoint sum selects all \(F\) anchors. Conditional on selecting all anchors, every factor projection of a maximum-radius endpoint sum is one of its canonical points \(\pm c_{f,r}\).
+\end{lemma}
+
+\begin{proof}
+If an endpoint sum selects only \(q<F\) anchors, the anchor, selector, and payload bounds in Appendix~\ref{app:endpoint-bounds} put its squared norm strictly below \(F^2H^2+FM^2\), which every all-anchored canonical tuple attains or exceeds. A maximizer therefore selects every anchor.
+
+Suppose an all-anchored endpoint sum is noncanonical in at least one factor. By Equation~\eqref{eq:selector-gap}, the total selector contribution is at most
+\[
+FM^2-\frac{M^2}{6(N^2+1)^2}=FM^2-6(P+1)^2.
+\]
+Even after adding the maximum payload contribution \(P\), its squared norm is strictly below \(F^2H^2+FM^2\). Any canonical endpoint tuple has squared norm at least \(F^2H^2+FM^2\). Therefore no noncanonical endpoint sum maximizes the radius.
+\end{proof}
+
+Since squared Euclidean norm is convex, its maximum over a zonotope is attained at an endpoint sum. Lemma~\ref{lem:canonical} therefore controls the full continuous zonotope.
+
+\subsection{Consistency detects a partitioned copy}
+
+Consider an all-anchored canonical endpoint tuple. A pattern-vertex factor chooses a signed host vertex \(s_u x_u\), and a pattern-edge factor chooses a signed host edge \(s_e x_ey_e\), where every sign belongs to \(\{-1,1\}\). For an incidence \((u,e)\), let \(z\) be the endpoint of the selected host edge for \(e\) that lies in \(V_u\). Consistency block \((u,e)\) contains
+\begin{equation}\label{eq:consistency}
+s_u p_{x_u}+s_e p_z.
+\end{equation}
+Its squared norm is at most four. Equality in the triangle inequality holds exactly when \(s_up_{x_u}=s_ep_z\). The identity codes are distinct and nonantipodal, so equality is equivalent to \(x_u=z\) and \(s_u=s_e\).
+
+There are \(I\) consistency blocks. Every canonical tuple has selector squared norm \(FM^2\), so its total squared norm is at most
+\begin{equation}\label{eq:target}
+T=F^2H^2+FM^2+4I.
+\end{equation}
+It reaches \(T\) exactly when every selected host edge has the selected host vertices as endpoints. Such choices are exactly the partition-respecting copies of \(P\) in \(G\). We have proved the algebraic core of the reduction.
+
+\begin{lemma}[Explicit gap]\label{lem:gap}
+The host graph contains a partition-respecting copy of the pattern if and only if the squared radius of the constructed zonotope equals \(T\). If it contains no such copy, the squared radius is at most \(T-\delta\), where \(\delta>0\) is rational and has polynomial encoding length.
+\end{lemma}
+
+\begin{proof}
+A partitioned copy, with all signs positive, gives equality in every consistency block and reaches \(T\). Conversely, equality forces each selected host edge to agree with the selected host vertices at both endpoints by Equation~\eqref{eq:consistency}.
+
+Set
+\begin{equation}\label{eq:global-gap}
+\delta=\frac{1}{3(|V|^2+1)^2}.
+\end{equation}
+Appendix~\ref{app:consistency-gap} proves that every inconsistent signed identity-code pair has squared-norm deficit at least \(\delta\) from four. Thus an all-anchored canonical but inconsistent endpoint has squared norm at most \(T-\delta\).
+
+An all-anchored noncanonical endpoint loses at least \(6(P+1)^2\) in selector squared norm. Even after crediting the entire payload bound \(P\), its deficit from \(T\) is greater than one. If an endpoint selects only \(q<F\) anchors, the comparison in Appendix~\ref{app:endpoint-bounds} and the inequalities \(H\geq4M\) and \(M\geq P+1\) give a deficit from the all-anchored canonical lower bound of at least
+\[
+(F-q)(H^2-3M^2)-P\geq13M^2-P>1.
+\]
+Since \(\delta<1\), every no-instance endpoint has squared norm at most \(T-\delta\). Convexity again extends the endpoint bound to the full zonotope.
+\end{proof}
+
+The standard decision problem requires a rational radius rather than a rational squared radius. This causes no algebraic-number issue. Choose \(b\) with \(2^{-b}<\delta/(2(T+1))\) and compute
+\begin{equation}\label{eq:rational-threshold}
+L=2^{-b}\left\lfloor 2^b\sqrt{T}\right\rfloor
+=2^{-b}\left\lfloor\sqrt{2^{2b}T}\right\rfloor.
+\end{equation}
+Integer square root computes \(L\) in polynomial time. Since
+\[
+\sqrt T-\sqrt{T-\delta}
+=\frac{\delta}{\sqrt T+\sqrt{T-\delta}}
+\geq\frac{\delta}{2(T+1)}>2^{-b},
+\]
+we have \(\sqrt{T-\delta}<L\leq\sqrt T\). Thus the zonotope radius is at least the rational threshold \(L\) exactly in yes-instances.
+
+\begin{theorem}[Euclidean zonotope radius]\label{thm:zonotope}
+Euclidean zonotope radius is NP-complete and W[1]-hard parameterized by the ambient dimension \(d\), even when every generator is integral and has at most nine nonzero coordinates. Unless FPT equals W[1], it has no \(g(d)\mathcal B^{O(1)}\)-time algorithm. Under ETH, it has no \(g(d)\mathcal B^{o(d/\log d)}\)-time algorithm for any computable \(g\), where \(\mathcal B\) denotes the total binary encoding length.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Lemma~\ref{lem:gap} gives a parameterized reduction with \(N+F\) generators and \(d=11k+1\). A binary endpoint is an NP witness. Clearing rational-circle denominators preserves support size nine, and the Cubic Partitioned Subgraph Isomorphism lower bound gives the ETH exponent. Appendix~\ref{app:complexity-proofs} supplies the encoding and denominator details.
+\end{proof}
+
+We now use the inverse-polynomial relative gap. Let \(R(A)=\max_{z\in Z(A)}\|z\|_2\). A multiplicative estimate at accuracy \(\varepsilon\in(0,1)\) is a rational value \(\widehat R\) satisfying
+\begin{equation}\label{eq:approximation-guarantee}
+\frac{R(A)}{1+\varepsilon}\leq\widehat R\leq(1+\varepsilon)R(A).
+\end{equation}
+This includes algorithms that return a feasible endpoint with value at least \(R(A)/(1+\varepsilon)\).
+
+\begin{theorem}[Dimension--accuracy barrier]\label{thm:approximation}
+Unless FPT equals W[1], no deterministic algorithm produces an estimate satisfying Equation~\eqref{eq:approximation-guarantee} in time \(g(d)\poly(\mathcal B,1/\varepsilon)\) for any computable \(g\). Under ETH, no deterministic algorithm has running time
+\[
+g(d)(\mathcal B+1/\varepsilon)^{o(d/\log d)}.
+\]
+Both statements hold for integral generators with at most nine nonzero coordinates.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Choose \(\varepsilon=\delta/(16T)\). In a yes-instance every valid estimate satisfies \(\widehat R^2>T-\delta/2\), while in a no-instance it satisfies \(\widehat R^2<T-\delta/2\). Both \(T\) and \(1/\delta\) have polynomial magnitude, so the required \(1/\varepsilon\) is polynomial in the source size. The two claimed algorithms would therefore violate W[1]-hardness or the source ETH lower bound. Appendix~\ref{app:complexity-proofs} gives the inequalities and the integral scaling argument.
+\end{proof}
+
+Theorem~\ref{thm:approximation} is stated for deterministic algorithms. Its randomized analogue follows under the corresponding randomized parameterized assumption, or under randomized ETH for the quantitative claim. We keep the standard deterministic assumptions separate from the known randomized upper bounds.
+
+\section{Consequences for convex networks and low-rank QUBO}
+
+Proposition~\ref{prop:support} transfers Theorem~\ref{thm:zonotope} without changing the dimension or adding any negative output weight.
+
+\begin{corollary}[Input-convex networks]\label{cor:icnn}
+Given rational \(a_1,\ldots,a_n\in\Q^d\), define the bias-free one-hidden-layer network
+\[
+f(x)=\sum_{r=1}^n\relu(a_r^\top x).
+\]
+Deciding whether \(\Lip_2(f)\geq L\) is NP-complete and W[1]-hard parameterized by \(d\). The same statements hold for the Lipschitz constant restricted to the unit ball. The exact and dimension--accuracy lower bounds in Theorems~\ref{thm:zonotope} and~\ref{thm:approximation} also hold. Every \(a_r\) may be integral with at most nine nonzero entries and every output weight is one, so \(f\) is nonnegative, positively homogeneous, and convex.
+\end{corollary}
+
+Positive homogeneity proves the unit-ball statement: the pair \(0,u\) in Proposition~\ref{prop:support} can be rescaled to \(0,\rho u\) without changing its difference quotient.
+
+This is a restricted case of the ICNN architecture of \citet{amos2017input}. The hardness is not inherited from the known mixed-sign result for general two-layer networks \citep{froese2026parameterized}. Mixed signs represent a difference of support functions and enable zonotope noncontainment. Corollary~\ref{cor:icnn} instead uses one support function and resolves the restriction that remained open in that work.
+
+Equation~\eqref{eq:binary} gives the optimization consequence.
+
+\begin{corollary}[Low-rank convex binary quadratic maximization]\label{cor:qubo}
+Given an integral factor \(A\) and an integral threshold \(B\), deciding whether
+\[
+\max_{s\in\{0,1\}^n}s^\top A^\top As\geq B
+\]
+is NP-complete and W[1]-hard parameterized by \(r=\operatorname{rank}(A)\). Under ETH there is no \(g(r)\mathcal B^{o(r/\log r)}\)-time algorithm, where \(\mathcal B\) is the factored input's encoding length. The dimension--accuracy lower bound in Theorem~\ref{thm:approximation} also holds for multiplicative approximation of the optimum. The same conclusions hold in the explicit-matrix convention because \(Q=A^\top A\) can be formed in polynomial time and \(\operatorname{rank}(Q)=r\).
+\end{corollary}
+
+After the denominator-clearing step in Theorem~\ref{thm:zonotope}, use the integer threshold \(B=D^2T\). Yes-instances attain \(B\), while no-instances remain below it by the scaled gap \(D^2\delta\). The construction may have \(\operatorname{rank}(Q)<d\). This only strengthens the parameterized reduction because \(\operatorname{rank}(Q)\leq11k+1\). No full-row-rank promise is needed.
+
+\paragraph{The approximation frontier.}
+A standard spherical net gives a deterministic feasible \((1+\varepsilon)\)-approximation in \((1/\varepsilon)^{O(d)}\poly(n,\mathcal B)\) time. Randomized schemes have comparable dependence \citep{knauer2015fixed,shenmaier2018approx,froese2026parameterized}. Theorem~\ref{thm:approximation} rules out \(g(d)\poly(\mathcal B,1/\varepsilon)\) time and, under ETH, forces exponent \(\Omega(d/\log d)\) on \(\mathcal B+1/\varepsilon\). Thus the upper and lower exponents match up to a logarithmic factor, while constant-factor approximation remains possible.
+
+\paragraph{Why convexity does not help here.}
+Input convexity makes \(\min_x f(x)\) tractable, but Lipschitz certification maximizes a subgradient norm. For Equation~\eqref{eq:network}, the subdifferential polytope is exactly \(Z(A)\). The result therefore preserves the optimization benefit of ICNNs while separating worst-case sensitivity.
+
+\section{Related work}
+
+\paragraph{Neural Lipschitz certification.}
+Exact Lipschitz computation is NP-hard for general two-layer ReLU networks, with exact formulations developed subsequently \citep{virmaux2018lipschitz,jordan2020exact,bhowmick2021lipbab,couellan2026mixed,splittgerber2026exlipbab}. Concurrent work studies reachability barriers and failures of semidefinite Lipschitz bounds for broader neural-network families \citep{kuang2026demystifying}. \citet{froese2025open} asked whether low dimension makes the associated zonotope problems FPT. \citet{froese2026parameterized} proved mixed-sign hardness but left positive-output networks open and gave randomized FPT approximation. We close the Euclidean open case and limit variable-accuracy dependence for its convex restriction. ICNN representation lower bounds address a different question \citep{hertrich2024extended}.
+
+\paragraph{Norm maximization and vector sums.}
+Euclidean zonotope radius is Longest Vector Sum and fixed-rank PSD QUBO. NP-hardness and \(O(n^{d-1})\) exact algorithms were known \citep{bodlaender1990norm,ferrez2005fixed,shenmaier2020complexity}, as was \((1+2/\varepsilon)^d\poly(d,n)\)-time randomized approximation \citep{shenmaier2018approx,froese2026parameterized}. A concurrent preprint unifies low-rank PSD optimization through projected-shadow geometry and recovers classical binary zonotope enumeration, without parameterized lower bounds \citep{soltanalian2026rank}. For halfspace-presented polytopes, \citet{knauer2015fixed} ruled out \(g(d)\poly(n,1/\varepsilon)\) approximation. Their reduction does not apply to generator-presented zonotopes. Our lifted selector establishes the barrier for this compact representation, while broader recent containment approximations do not resolve it \citep{eisenbrand2026nearly}.
+
+\section{Conclusion}
+
+Exact global Euclidean Lipschitz certification remains parameterized intractable for the simplest bias-free ICNNs. The inverse-polynomial selector gap gives a sharper boundary: fixed accuracy is tractable in low dimension, but no deterministic scheme can separate dimension from polynomial accuracy dependence. Extensions to other smooth norms, removal of the logarithmic ETH gap, and randomized parameterized lower bounds remain open.
+
+\section*{Reproducibility statement}
+The appendix gives full proofs and encoding details. Exact scripts check the gap through 16 candidates, 80 identity codes, and complete small reductions.
+
+\bibliography{references}
+\bibliographystyle{iclr2027_conference}
+
+\appendix
+
+\section{Additional proof details}\label{app:details}
+
+\subsection{The planar zonogon identity}
+
+For completeness, consider a centrally symmetric polygon whose circularly ordered vertices are
+\[
+v_1,\ldots,v_m,-v_1,\ldots,-v_m.
+\]
+The first half of its boundary edge vectors is
+\[
+e_j=v_{j+1}-v_j\quad(1\leq j<m),
+\qquad e_m=-v_1-v_m.
+\]
+The second half is \(-e_1,\ldots,-e_m\). The Minkowski sum \(v_1+\sum_{j=1}^m[0,e_j]\) has exactly these edge directions and lengths in circular order. Starting from \(v_1\), its consecutive vertices include
+\[
+v_1,\quad v_1+e_1=v_2,\quad\ldots,\quad
+v_1+\sum_{j=1}^{m-1}e_j=v_m,\quad
+v_1+\sum_{j=1}^m e_j=-v_1.
+\]
+Central symmetry supplies the remaining half. Therefore the Minkowski sum equals the polygon. The same telescoping identities hold before projection, which attaches the prescribed payload to each maximum-radius vertex.
+
+\subsection{Quantitative selector gap}\label{app:quant-selector}
+
+We prove the angular estimates used in Lemma~\ref{lem:selector}. Normalize \(M=1\) and suppress payload coordinates. Write \(u(j)=(\cos\theta_j,\sin\theta_j)\), where \(\theta_j=2\arctan j\). For \(j<m\), the tangent subtraction identity gives
+\[
+\alpha_j:=\theta_{j+1}-\theta_j
+=2\arctan\!\left(\frac{1}{1+j(j+1)}\right)
+\geq\frac{1}{1+j(j+1)}
+\geq\frac{1}{m^2+1}.
+\]
+Here we used \(\arctan t\geq t/2\) for \(t\in[0,1]\). Put \(\theta_{m+1}=\theta_1+\pi\). The closing gap satisfies \(\alpha_m=\theta_1+\pi-\theta_m>\pi/2\). Thus every \(\alpha_j\) is at least \(\Delta=(m^2+1)^{-1}\).
+
+Let \(e_j=u(j+1)-u(j)\), including \(u(m+1)=-u(1)\). Its length obeys
+\begin{equation}\label{eq:edge-length}
+\|e_j\|_2=2\sin(\alpha_j/2)\geq\frac{2\alpha_j}{\pi}\geq\frac{2\Delta}{\pi}.
+\end{equation}
+The unoriented line containing \(e_j\) has projective angle
+\[
+\lambda_j=\frac{\theta_j+\theta_{j+1}}{2}+\frac{\pi}{2}\pmod\pi.
+\]
+After extending \(\theta_{m+r}=\theta_r+\pi\), the cyclic separation of consecutive generator lines is
+\begin{equation}\label{eq:line-separation}
+\lambda_{j+1}-\lambda_j=\frac{\alpha_j+\alpha_{j+1}}{2}\geq\Delta.
+\end{equation}
+In particular, relative to any fixed projective line, at most one generator line can have distance less than \(\Delta/2\).
+
+Let \(x=u(1)+\sum_j\varepsilon_je_j\) be a noncanonical endpoint. If \(x=0\), the claim is immediate. Otherwise put \(w=x/\|x\|_2\). Choose a bit vector \(\eta\) maximizing the linear functional \(w^\top z\) over the generating segments. A generator orthogonal to \(w\), if one exists, is unique, and we choose its tied bit to match \(\varepsilon_j\). The resulting endpoint \(y\) is a polygon vertex. For \(J=\{j:\varepsilon_j\neq\eta_j\}\), separability over the segments gives
+\begin{equation}\label{eq:support-loss}
+h_P(w)-w^\top x=\sum_{j\in J}|w^\top e_j|.
+\end{equation}
+If \(|J|\geq2\), Equation~\eqref{eq:line-separation} implies that one mismatched generator line has distance at least \(\Delta/2\) from \(w^\perp\). Together with Equation~\eqref{eq:edge-length},
+\[
+h_P(w)-w^\top x
+\geq\frac{2\Delta}{\pi}\sin(\Delta/2)
+\geq\frac{2\Delta^2}{\pi^2}.
+\]
+
+It remains to treat \(|J|=1\), with unique mismatch \(j\). The two generator lines incident to \(y\) are consecutive in projective order and bound the normal cone of \(y\) after rotation by \(\pi/2\). If \(e_j\) were incident to \(y\), toggling it would move from \(y\) to the neighboring polygon vertex, making \(x\) canonical. Hence its line is nonincident and is separated from the rotated normal cone by at least one cyclic gap. Its distance from \(w^\perp\) is therefore at least \(\Delta\), so
+\[
+h_P(w)-w^\top x
+\geq\frac{2\Delta}{\pi}\sin\Delta
+\geq\frac{4\Delta^2}{\pi^2}.
+\]
+Finally, \(P\) lies in the unit disk, so \(h_P(w)\leq1\) and Equation~\eqref{eq:support-loss} gives
+\[
+1-\|x\|_2\geq h_P(w)-w^\top x\geq\frac{2\Delta^2}{\pi^2}.
+\]
+Thus \(1-\|x\|_2^2\geq2\Delta^2/\pi^2>\Delta^2/6\), as claimed.
+
+\subsection{Consistency-code gap}\label{app:consistency-gap}
+
+For identity codes \(p_r=u(r)\), \(r\in[n]\), the preceding angular calculation gives \(|\theta_r-\theta_s|\geq\Delta_n=(n^2+1)^{-1}\) whenever \(r\neq s\). If two signs agree but the identities differ, then
+\[
+4-\|p_r+p_s\|_2^2
+=4\sin^2\!\left(\frac{|\theta_r-\theta_s|}{2}\right)
+\geq\frac{4\Delta_n^2}{\pi^2}
+>\frac{1}{3(n^2+1)^2}.
+\]
+If the signs disagree, all code angles lie in an interval of width less than \(\pi/2\), so \(\|p_r-p_s\|_2^2\leq2\) and the deficit from four is at least two. This proves the consistency deficit used in Equation~\eqref{eq:global-gap}.
+
+\subsection{Complexity and approximation proofs}\label{app:complexity-proofs}
+
+We first complete Theorem~\ref{thm:zonotope}. Membership in NP follows because a binary endpoint \(s\in\{0,1\}^n\) certifies a yes-instance and its squared norm can be compared with \(L^2\) in polynomial time. The construction has \(N+F\) generators and dimension \(d=11k+1\). Equations~\eqref{eq:circle}--\eqref{eq:rational-threshold} use rational numbers with polynomial bit length and are computable in polynomial time. Define the common denominator
+\[
+D=\prod_{r=1}^{N}(1+r^2).
+\]
+Multiplying every generator by \(D\) clears all coordinate denominators, so the generators may be required to be integral. We also multiply the rational radius threshold by \(D\), which preserves the decision problem without requiring that threshold to become integral. The support accounting in Appendix~\ref{app:endpoint-bounds} gives at most nine nonzeros per generator. This is a parameterized reduction from \textsc{Cubic Partitioned Subgraph Isomorphism}. An algorithm with running time \(g(d)\mathcal B^{o(d/\log d)}\) would solve the source problem in \(\rho(k)n^{o(k/\log k)}\) time because \(d=11k+1\) and the output encoding length \(\mathcal B\) is polynomial in the source size \(n\), contradicting ETH.
+
+For Theorem~\ref{thm:approximation}, choose \(\varepsilon=\delta/(16T)\). The quantities \(T\) and \(1/\delta\) have polynomial magnitude in the source instance, so \(1/\varepsilon\) is polynomial in its size. In a yes-instance, Equation~\eqref{eq:approximation-guarantee} gives
+\[
+\widehat R^2\geq\frac{T}{(1+\varepsilon)^2}\geq T(1-2\varepsilon)>T-\frac{\delta}{2}.
+\]
+In a no-instance, using \((1+\varepsilon)^2\leq1+3\varepsilon\),
+\[
+\widehat R^2\leq(1+\varepsilon)^2(T-\delta)
+\leq T-\delta+3\varepsilon T
+<T-\frac{\delta}{2}.
+\]
+Comparing \(\widehat R^2\) with the rational value \(T-\delta/2\) decides the source instance. Multiplication by \(D\) scales both squared radii, their additive gap, and the comparison threshold by \(D^2\), while leaving \(\varepsilon\) unchanged. Thus a \(g(d)\poly(\mathcal B,1/\varepsilon)\)-time scheme gives an FPT algorithm for the W[1]-hard source problem. The ETH claim follows because \(d=11k+1\) and both \(\mathcal B\) and \(1/\varepsilon\) are polynomial in the source size.
+
+For multiplicative approximation of the squared QUBO objective, take instead \(\varepsilon_Q=\delta/(4T)\). A yes-instance estimate exceeds \(T-\delta/2\), while a no-instance estimate is below \(T-\delta/2\), so the same parameterized lower bounds follow.
+
+For completeness, the matching elementary upper bound follows from a spherical net. Let \(U\) be a rational Euclidean \(\rho\)-net of \(\mathbb S^{d-1}\), where \(\rho^2\leq2\varepsilon/(1+\varepsilon)\). Such a net is constructible with \(|U|=(1/\varepsilon)^{O(d)}\) and polynomial coordinate bit length. For each \(u\in U\), maximize \(u^\top z\) over the zonotope by selecting generator \(a_i\) exactly when \(u^\top a_i>0\), and return the resulting endpoint of largest norm. The case \(R=0\) is immediate. Otherwise, if \(z_\star\) has norm \(R\), choose \(u\in U\) within \(\rho\) of \(z_\star/R\). Then
+\[
+\|z_u\|_2\geq u^\top z_u\geq u^\top z_\star
+=R\left(1-\frac12\left\|u-\frac{z_\star}{R}\right\|_2^2\right)
+\geq\frac{R}{1+\varepsilon}.
+\]
+This proves the deterministic \((1/\varepsilon)^{O(d)}\poly(n,\mathcal B)\) upper bound quoted in the main text.
+
+\subsection{Endpoint, anchor, and sparsity bounds}\label{app:endpoint-bounds}
+
+The image of \([0,1]^n\) under a linear map is the convex hull of the images of its \(2^n\) vertices. A convex function on a polytope attains a maximum at a polytope vertex, and every polytope vertex is the image of at least one cube vertex. It is therefore enough to bound endpoint sums of the generators.
+
+Within a factor containing \(m_f\) candidates, each payload coordinate of \(c_{f,1}\) has magnitude at most one and each generator coordinate has magnitude at most two. A contribution that selects its factor anchor has magnitude at most \(1+2m_f\) in any payload coordinate. Summing over factors gives at most
+\[
+\sum_f(1+2m_f)=F+2N\leq F(2N+1).
+\]
+A contribution that omits some factor anchors is no larger under the same bound. There are \(D_p\) payload coordinates. This proves the uniform squared bound \(P=D_pF^2(2N+1)^2\).
+
+If a factor anchor is omitted, that factor's selector contribution is a point in the translated polygon \(P_f-c_{f,1}\) and has norm at most \(2M\). If it is selected, the selector contribution lies in \(P_f\) and has norm at most \(M\). Hence an endpoint sum selecting exactly \(q<F\) anchors has squared norm at most
+\[
+q^2H^2+\bigl(q+4(F-q)\bigr)M^2+P.
+\]
+Selecting every anchor and any canonical endpoint in every factor gives squared norm at least \(F^2H^2+FM^2\). The latter minus the former is
+\[
+(F-q)\bigl((F+q)H^2-3M^2\bigr)-P
+\geq13M^2-P>1,
+\]
+where the inequalities follow from \(H=4FM+P+1\), \(M\geq P+1\), and \(F-q\geq1\). This proves the missing-anchor comparison used in Lemma~\ref{lem:canonical}.
+
+Finally, a vertex-factor candidate is supported on its two selector coordinates and three two-dimensional incidence blocks. An edge-factor candidate uses its selector block and two incidence blocks. Selector differences do not enlarge these block supports. A factor anchor uses the support of its first candidate plus the shared anchor coordinate. Thus vertex-factor anchors have at most nine nonzeros, vertex-factor selector generators have at most eight, and edge-factor generators have at most seven.
+
+\subsection{Polynomial bit complexity}
+
+Every coordinate of \(u(r)\) has denominator dividing \(1+r^2\). The product \(D=\prod_{r=1}^N(1+r^2)\) has bit length \(O(N\log N)\) and clears every selector and identity-code denominator. The integers \(P\), \(M\), \(H\), and \(T\), as well as \(1/\delta\), have polynomial magnitude in \(N\) and the pattern size. Candidate vectors and their differences are computable by rational arithmetic in polynomial time. Since a host edge is relevant to at most one pattern edge under the partition, \(N\leq |V|+|E_G|\).
+
+The threshold precision is also polynomial. One may take
+\[
+b=2+\left\lceil\log_2(T+1)\right\rceil
++\left\lceil\log_2\!\left(3(|V|^2+1)^2\right)\right\rceil.
+\]
+Then \(2^{-b}<\delta/(2(T+1))\). The numerator of \(L\) in Equation~\eqref{eq:rational-threshold} is the integer square root of \(2^{2b}T\), computable in time polynomial in its bit length.
+
+\subsection{Full-rank and zero-generator conventions}
+
+The reduction does not require its generators to span every displayed coordinate. Parameterized hardness uses the ambient input dimension as an upper bound, so a lower actual rank only decreases the parameter. If a problem definition forbids zero generators, none are introduced by the construction: selector projections of all lifted-selector generators are nonzero, and every anchor has a nonzero fresh coordinate.
+
+\section{Further discussion}
+
+Extending the result to every fixed \(\ell_p\) norm with \(1<p<\infty\) requires selector codes of equal norm with controlled arithmetic and a polynomial radial gap. The Euclidean circle supplies an especially clean rational family. The ETH lower bounds and the exact or approximate upper bounds also differ by a logarithmic factor in their dimension-dependent exponents. Removing it would require a stronger source lower bound or a different hypothesis. Finally, the best known fine-accuracy schemes are randomized. Deterministic FPT approximation and unconditional randomized parameterized lower bounds remain separate questions.
+
+The lifted-selector principle may be useful beyond zonotopes. It converts an inscribed polygon into an exclusive-choice gadget while transporting arbitrary labels through the edge generators. More broadly, it shows that a compact Minkowski-sum representation can hide global consistency constraints even when the objective and represented function are convex.
+
+\section{Exact finite-instance checks}
+
+\begingroup\scriptsize
+The exact-arithmetic scripts verify the selector and consistency gaps through 16 candidates and 80 identity codes. They also exhaust complete path yes/no reductions and every signed canonical choice for a cubic \(K_4\). The checks guard signs, translations, and singleton factors and are not used as proof.
+\endgroup
+
+\end{document}

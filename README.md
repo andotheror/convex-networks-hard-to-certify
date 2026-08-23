@@ -25,5 +25,6 @@ input-convex networks, Lipschitz constant, NP-completeness, parameterized comple
 
 ## Files
 
+- `main_2026-08-12.pdf`, the paper as first published, with its OpenTimestamps proof `main_2026-08-12.pdf.ots`.
 - source: `iclr2027_conference.bst`, `iclr2027_conference.sty`, `main_2026-08-12.tex`, `references.bib`.
-- also: `main_2026-08-12.bbl`, `main_2026-08-12.pdf`.
+- also: `main_2026-08-12.bbl`.
